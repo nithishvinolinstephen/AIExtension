@@ -65,34 +65,35 @@ class ChatUI {
             });
         }
 
-        // Load stored keys
-        chrome.storage.sync.get(
-          ['groqApiKey','openaiApiKey','testleafApiKey','selectedModel','selectedProvider'],
-          (result) => {
-            if (result.groqApiKey)   this.groqAPI   = new GroqAPI(result.groqApiKey);
-            if (result.openaiApiKey) this.openaiAPI = new OpenAIAPI(result.openaiApiKey);
-            if (result.testleafApiKey) this.testleafAPI = new TestleafAPI(result.testleafApiKey);
+        // Load stored keys (Electron App)
+        this.loadStoredKeys();
 
-            this.selectedModel    = result.selectedModel    || '';
-            this.selectedProvider = result.selectedProvider || '';
-        });
+        // Listen for storage changes (Electron App)
+        if (window.electronAPI) {
+            window.electronAPI.storage.onStorageChange((data) => {
+                if (data.key === 'groqApiKey' && data.value) {
+                    this.groqAPI = new GroqAPI(data.value);
+                }
+                if (data.key === 'openaiApiKey' && data.value) {
+                    this.openaiAPI = new OpenAIAPI(data.value);
+                }
+                if (data.key === 'testleafApiKey' && data.value) {
+                    this.testleafAPI = new TestleafAPI(data.value);
+                }
+                if (data.key === 'selectedModel') {
+                    this.selectedModel = data.value || '';
+                }
+                if (data.key === 'selectedProvider') {
+                    this.selectedProvider = data.value || '';
+                }
+            });
 
-        // Listen for changes
-        chrome.storage.onChanged.addListener((changes) => {
-            if (changes.groqApiKey)       this.groqAPI   = new GroqAPI(changes.groqApiKey.newValue);
-            if (changes.openaiApiKey)     this.openaiAPI = new OpenAIAPI(changes.openaiApiKey.newValue);
-            if (changes.testleafApiKey)   this.testleafAPI = new TestleafAPI(changes.testleafApiKey.newValue);
-            if (changes.selectedModel)    this.selectedModel = changes.selectedModel.newValue;
-            if (changes.selectedProvider) this.selectedProvider = changes.selectedProvider.newValue;
-        });
-
-        // Listen for SELECTED_DOM_CONTENT from content.js
-        chrome.runtime.onMessage.addListener((msg) => {
-            if (msg.type === 'SELECTED_DOM_CONTENT') {
-                this.selectedDomContent = msg.content;
+            // Listen for DOM capture from inspector
+            window.electronAPI.dom.onCaptured((data) => {
+                this.selectedDomContent = data.content;
                 this.inspectorButton.classList.add('has-content');
-            }
-        });
+            });
+        }
 
         // Send button
         this.sendButton.addEventListener('click', () => this.sendMessage());
@@ -106,29 +107,49 @@ class ChatUI {
         // Inspector button
         this.inspectorButton.addEventListener('click', async () => {
             try {
-                const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-                if (!tab) return;
-                if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
-                    console.log('Cannot use inspector on this page');
-                    return;
-                }
-                try {
-                    await chrome.scripting.executeScript({
-                        target: { tabId: tab.id },
-                        files: ['src/content/content.js']
-                    });
-                } catch (error) {
-                    if (!error.message.includes('already been injected')) {
-                        throw error;
-                    }
-                }
-                const port = chrome.tabs.connect(tab.id);
-                port.postMessage({ type: 'TOGGLE_INSPECTOR', reset: true });
                 this.isInspecting = !this.isInspecting;
                 this.updateInspectorButtonState();
+
+                if (window.electronAPI) {
+                    // Electron app - connect to external Chrome/Edge browser
+                    console.log('[UI] Activating external browser inspector...');
+                    const result = await window.electronAPI.dom.startCapture();
+                    if (result.success) {
+                        this.addMessage(
+                            '✅ Inspector activated. Click elements on the page...',
+                            'system'
+                        );
+                        console.log('[UI] Inspector activated for external browser');
+                    } else {
+                        // Display error message (may contain markdown)
+                        this.addMessage(result.error || 'Failed to activate inspector', 'system');
+                        this.isInspecting = false;
+                        this.updateInspectorButtonState();
+                    }
+                } else {
+                    // Fallback for Chrome extension
+                    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+                    if (!tab) return;
+                    if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
+                        console.log('Cannot use inspector on this page');
+                        return;
+                    }
+                    try {
+                        await chrome.scripting.executeScript({
+                            target: { tabId: tab.id },
+                            files: ['src/content/content.js']
+                        });
+                    } catch (error) {
+                        if (!error.message.includes('already been injected')) {
+                            throw error;
+                        }
+                    }
+                    const port = chrome.tabs.connect(tab.id);
+                    port.postMessage({ type: 'TOGGLE_INSPECTOR', reset: true });
+                }
             } catch (error) {
-                console.error('Inspector error:', error);
-                this.addMessage('Failed to activate inspector. Please refresh and try again.', 'system');
+                console.error('[UI] Inspector error:', error);
+                this.addMessage('❌ Failed to activate inspector. Please try again.', 'system');
                 this.isInspecting = false;
                 this.updateInspectorButtonState();
             }
@@ -318,7 +339,30 @@ class ChatUI {
         }
     }
 
+    // ===================
+    // Storage Operations
+    // ===================
+    async loadStoredKeys() {
+        try {
+            if (window.electronAPI) {
+                // Electron app - use IPC
+                const groqKey = await window.electronAPI.storage.get('groqApiKey');
+                const openaiKey = await window.electronAPI.storage.get('openaiApiKey');
+                const testleafKey = await window.electronAPI.storage.get('testleafApiKey');
+                const model = await window.electronAPI.storage.get('selectedModel');
+                const provider = await window.electronAPI.storage.get('selectedProvider');
 
+                if (groqKey) this.groqAPI = new GroqAPI(groqKey);
+                if (openaiKey) this.openaiAPI = new OpenAIAPI(openaiKey);
+                if (testleafKey) this.testleafAPI = new TestleafAPI(testleafKey);
+
+                this.selectedModel = model || '';
+                this.selectedProvider = provider || '';
+            }
+        } catch (error) {
+            console.error('Error loading stored keys:', error);
+        }
+    }
 
     // =============
     // Send Message
@@ -332,51 +376,26 @@ class ChatUI {
         if (this.selectedProvider === 'groq') apiRef = this.groqAPI;
         else if (this.selectedProvider === 'openai') apiRef = this.openaiAPI;
         else apiRef = this.testleafAPI;
+        
         if (!apiRef) {
-          this.addMessage(`Please set your ${this.selectedProvider} API key in the Settings tab.`, 'system');
-          return;
-        }
-
-        if (!this.selectedDomContent) {
-            this.addMessage('Please select some DOM on the page first.', 'system');
+            this.addMessage(`❌ Please set your ${this.selectedProvider} API key in the Settings tab.`, 'system');
             return;
         }
 
-        // --- Retain only 3 <option> elements in <select> tags to simulate real data ---
-        function stripExtraOptions(selectElement) {
-            const options = selectElement.querySelectorAll('option');
-            if (options.length > 3) {
-                for (let i = 3; i < options.length; i++) {
-                    options[i].remove();
-                }
-            }
-        }
-
-        let domContentProcessed = this.selectedDomContent;
-        if (typeof domContentProcessed === 'string') {
-            // Parse string to DOM
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(domContentProcessed, 'text/html');
-            const selects = doc.querySelectorAll('select');
-            selects.forEach(stripExtraOptions);
-            // Serialize back to string
-            domContentProcessed = doc.body.innerHTML;
-        } else if (domContentProcessed instanceof HTMLElement) {
-            // Directly process if it's an HTMLElement
-            const selects = domContentProcessed.querySelectorAll('select');
-            selects.forEach(stripExtraOptions);
+        if (!this.selectedDomContent) {
+            this.addMessage('❌ Please select some DOM on the page first using the Inspect button.', 'system');
+            return;
         }
 
         try {
-            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            const pageUrl = tab?.url || 'unknown';
             const lang = this.languageBindingSelect.value;
             const eng = this.browserEngineSelect.value;
+            const pageUrl = 'captured-element';
             const promptKeys = this.getPromptKeys(lang, eng);
 
-            const finalSnippet = typeof domContentProcessed === 'string'
-                ? domContentProcessed
-                : JSON.stringify(domContentProcessed, null, 2);
+            const finalSnippet = typeof this.selectedDomContent === 'string'
+                ? this.selectedDomContent
+                : JSON.stringify(this.selectedDomContent, null, 2);
 
             this.sendButton.disabled = true;
             this.inputField.disabled = true;
@@ -388,14 +407,21 @@ class ChatUI {
             let totalInputTokens = 0;
             let totalOutputTokens = 0;
 
+            console.log('[GENERATE] Starting code generation...');
+            console.log('[GENERATE] Language:', lang);
+            console.log('[GENERATE] Engine:', eng);
+            console.log('[GENERATE] Provider:', this.selectedProvider);
+
             for (const key of promptKeys) {
                 const builtPrompt = getPrompt(key, {
                     domContent: finalSnippet,
                     pageUrl: pageUrl,
-                    userAction: '',
+                    userAction: userMsg || '',
                 });
 
-                const finalPrompt = builtPrompt + " Additional Instructions: " + userMsg;
+                const finalPrompt = builtPrompt + "\n\nAdditional Instructions: " + (userMsg || 'Generate test code for this UI element');
+                
+                console.log('[GENERATE] Calling API:', this.selectedProvider);
                 const resp = await apiRef.sendMessage(finalPrompt, this.selectedModel);
                 const returned = resp?.content || resp;
                 combinedContent += returned.trim() + '\n\n';
@@ -407,6 +433,7 @@ class ChatUI {
             const loader = this.messagesContainer.querySelector('.loading-indicator.active');
             if (loader) loader.remove();
 
+            console.log('[GENERATE] ✅ Code generation complete');
             this.addMessageWithMetadata(combinedContent.trim(), 'assistant', {
                 inputTokens: totalInputTokens,
                 outputTokens: totalOutputTokens
@@ -419,24 +446,24 @@ class ChatUI {
                 <span>Inspect</span>
             `;
             this.isInspecting = false;
-            if (tab) {
-                try {
-                    await chrome.tabs.sendMessage(tab.id, { type: 'CLEAR_SELECTION' });
-                } catch (err) {
-                    const port = chrome.tabs.connect(tab.id);
-                    port.postMessage({ type: 'CLEAR_SELECTION' });
-                    port.disconnect();
-                }
-            }
+            
+            // Store generated code
             this.generatedCode = combinedContent.trim();
+            
+            // Show execution buttons if in Electron
+            if (window.electronAPI && this.runTestButton) {
+                this.runTestButton.style.display = 'block';
+                console.log('[GENERATE] Showing Run Test button');
+            }
         } catch (err) {
+            console.error('[GENERATE] Error:', err);
             const loader = this.messagesContainer.querySelector('.loading-indicator.active');
             if (loader) loader.remove();
-            this.addMessage(`Error: ${err.message}`, 'system');
+            this.addMessage(`❌ Generation Error: ${err.message}`, 'system');
         } finally {
             this.sendButton.disabled = false;
             this.inputField.disabled = false;
-            this.sendButton.innerHTML = 'Generate';
+            this.sendButton.innerHTML = '<i class="fas fa-paper-plane"></i> Generate';
         }
     }
       
@@ -737,10 +764,107 @@ class ChatUI {
             this.addMessage('Error resetting chat. Please close and reopen.', 'system');
         }
     }
+
+    // ==============
+    // Run Test (Electron)
+    // ==============
+    async runCucumberTest() {
+        if (!this.generatedCode) {
+            this.addMessage('❌ No test code generated yet. Please use Generate button first.', 'system');
+            return;
+        }
+
+        try {
+            console.log('[RUN TEST] Starting test execution...');
+            this.addMessage('🚀 Executing generated test...', 'system');
+            this.runTestButton.disabled = true;
+            this.runTestButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Running...';
+
+            // Call test execution API
+            const result = await window.electronAPI.testExecution.execute(
+                this.generatedCode,
+                this.languageBindingSelect.value.toUpperCase(),
+                { timeout: 60000 }
+            );
+
+            console.log('[RUN TEST] Execution result:', result);
+
+            if (result.success) {
+                this.addMessage(`✅ Test execution successful!\n\n\`\`\`\n${result.result.output || 'Test passed'}\n\`\`\``, 'assistant');
+                
+                // Generate report
+                const reportData = {
+                    success: true,
+                    passed: 1,
+                    failed: 0,
+                    duration: result.result.duration || 0,
+                    language: this.languageBindingSelect.value,
+                    output: result.result.output
+                };
+
+                const report = await window.electronAPI.reporting.generate(reportData, 'html');
+                console.log('[RUN TEST] Report generated');
+                
+                this.addMessage('📊 Test Report Generated', 'system');
+            } else {
+                this.addMessage(`❌ Test execution failed:\n\n\`\`\`\n${result.result.output || result.error}\n\`\`\``, 'assistant');
+            }
+        } catch (error) {
+            console.error('[RUN TEST] Error:', error);
+            this.addMessage(`❌ Test execution error: ${error.message}`, 'system');
+        } finally {
+            this.runTestButton.disabled = false;
+            this.runTestButton.innerHTML = '<i class="fas fa-play"></i> Run Test';
+        }
+    }
+
+    // ==============
+    // Push & Run (CI/CD)
+    // ==============
+    async pushToGitHubAndRun() {
+        try {
+            console.log('[PUSH] Starting push & run...');
+            this.addMessage('📤 Pushing to CI/CD...', 'system');
+            this.pushAndRunButton.disabled = true;
+            this.pushAndRunButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Pushing...';
+
+            // Detect CI/CD environment
+            const env = await window.electronAPI.cicd.detectEnvironment();
+            console.log('[PUSH] Environment:', env);
+
+            if (!env.environment.ci) {
+                this.addMessage('ℹ️ Not running in CI/CD environment. Generate CI/CD config instead.', 'system');
+                
+                // Generate a CI/CD config
+                const config = await window.electronAPI.cicd.generateConfig(
+                    'GITHUB_ACTIONS',
+                    'SELENIUM',
+                    this.languageBindingSelect.value.toUpperCase()
+                );
+                
+                this.addMessage(`✅ GitHub Actions workflow generated:\n\n\`\`\`yaml\n${config.config.substring(0, 500)}...\n\`\`\`\n\nCopy this to .github/workflows/test.yml`, 'assistant');
+            } else {
+                this.addMessage(`✅ Detected CI/CD: ${env.environment.platform}\nBuild: ${env.environment.buildNumber}\nBranch: ${env.environment.branch}`, 'system');
+            }
+        } catch (error) {
+            console.error('[PUSH] Error:', error);
+            this.addMessage(`❌ Push & Run error: ${error.message}`, 'system');
+        } finally {
+            this.pushAndRunButton.disabled = false;
+            this.pushAndRunButton.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> Push & Run';
+        }
+    }
 }
 
 
-// Initialize
-document.addEventListener('DOMContentLoaded', () => {
-    new ChatUI();
-});
+// Export for module use
+export { ChatUI };
+
+// Initialize on DOM ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+        window.chatUI = new ChatUI();
+    });
+} else {
+    window.chatUI = new ChatUI();
+}

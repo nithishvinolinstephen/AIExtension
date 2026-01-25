@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Script Generator</title>
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Existing Styles -->
+    <link rel="stylesheet" href="../lib/css/styles.css">
+    <link rel="stylesheet" href="../src/styles/vars.css">
+    <link rel="stylesheet" href="../src/styles/styles.css">
+    <link rel="stylesheet" href="../src/styles/chat.css">
+    <link rel="stylesheet" href="../src/styles/sidepanel.css">
+    
+    <!-- Prism Styles for Syntax Highlighting -->
+    <link rel="stylesheet" href="../lib/prism/prism-tomorrow.css">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+                'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+                sans-serif;
+            background: #f5f5f5;
+            color: #333;
+            overflow: hidden;
+        }
+        
+        #app {
+            display: flex;
+            height: 100vh;
+            flex-direction: column;
+        }
+        
+        .titlebar {
+            height: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            -webkit-app-region: drag;
+            user-select: none;
+        }
+        
+        .titlebar-title {
+            font-weight: 600;
+            font-size: 14px;
+            letter-spacing: 0.5px;
+        }
+        
+        .titlebar-controls {
+            display: flex;
+            gap: 8px;
+            -webkit-app-region: no-drag;
+        }
+        
+        .titlebar-btn {
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            border: none;
+            color: white;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background 0.2s;
+            font-size: 16px;
+        }
+        
+        .titlebar-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .titlebar-btn:active {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .content {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            width: 250px;
+            background: #fafafa;
+            border-right: 1px solid #e0e0e0;
+            overflow-y: auto;
+            padding: 16px;
+        }
+        
+        .main-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Custom Titlebar -->
+        <div class="titlebar">
+            <div class="titlebar-title">
+                <i class="fas fa-microscope"></i> Test Script Generator
+            </div>
+            <div class="titlebar-controls">
+                <button class="titlebar-btn" id="minimizeBtn" title="Minimize">
+                    <i class="fas fa-minus"></i>
+                </button>
+                <button class="titlebar-btn" id="maximizeBtn" title="Maximize">
+                    <i class="fas fa-square"></i>
+                </button>
+                <button class="titlebar-btn" id="closeBtn" title="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="content">
+            <!-- Sidebar (Settings/Navigation) -->
+            <div class="sidebar">
+                <div style="margin-bottom: 24px;">
+                    <h3 style="font-size: 12px; text-transform: uppercase; color: #999; margin-bottom: 12px; letter-spacing: 1px;">
+                        API Settings
+                    </h3>
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                        <button class="settings-btn" id="settingsBtn" style="padding: 10px; background: #667eea; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">
+                            <i class="fas fa-cog"></i> Settings
+                        </button>
+                    </div>
+                </div>
+                
+                <div>
+                    <h3 style="font-size: 12px; text-transform: uppercase; color: #999; margin-bottom: 12px; letter-spacing: 1px;">
+                        Quick Actions
+                    </h3>
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                        <button class="action-btn" id="clearCacheBtn" style="padding: 10px; background: #f0f0f0; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; font-size: 13px;">
+                            <i class="fas fa-trash"></i> Clear Cache
+                        </button>
+                        <button class="action-btn" id="exportBtn" style="padding: 10px; background: #f0f0f0; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; font-size: 13px;">
+                            <i class="fas fa-download"></i> Export Config
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Chat Panel -->
+            <div class="main-panel">
+                <div id="chatMessages" style="flex: 1; overflow-y: auto; padding: 16px;">
+                    <!-- Chat messages will be added here -->
+                </div>
+
+                <!-- Input Area -->
+                <div style="padding: 16px; border-top: 1px solid #e0e0e0; background: white;">
+                    <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+                        <select id="languageBinding" style="flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px;">
+                            <option value="java">Java</option>
+                            <option value="typescript">TypeScript</option>
+                            <option value="python">Python</option>
+                            <option value="csharp">C#</option>
+                        </select>
+                        <select id="browserEngine" style="flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px;">
+                            <option value="selenium">Selenium</option>
+                            <option value="playwright">Playwright</option>
+                        </select>
+                    </div>
+
+                    <div style="display: flex; gap: 8px;">
+                        <input 
+                            type="text" 
+                            id="chatInput" 
+                            placeholder="Enter your request or paste HTML..." 
+                            style="flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px;"
+                        />
+                        <button id="inspectorButton" style="padding: 10px 16px; background: #667eea; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">
+                            <i class="fas fa-mouse-pointer"></i> Inspect
+                        </button>
+                        <button id="sendMessage" style="padding: 10px 16px; background: #667eea; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">
+                            <i class="fas fa-paper-plane"></i> Generate
+                        </button>
+                    </div>
+
+                    <div style="display: flex; gap: 8px; margin-top: 12px;">
+                        <button id="runTestButton" style="flex: 1; padding: 8px; background: #48bb78; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; display: none;">
+                            <i class="fas fa-play"></i> Run Test
+                        </button>
+                        <button id="pushAndRunButton" style="flex: 1; padding: 8px; background: #ed8936; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; display: none;">
+                            <i class="fas fa-cloud-upload-alt"></i> Push & Run
+                        </button>
+                        <button id="resetChat" style="flex: 1; padding: 8px; background: #f56565; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">
+                            <i class="fas fa-redo"></i> Reset
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Marked for Markdown Parsing -->
+    <script src="../lib/marked/marked.min.js"></script>
+    
+    <!-- Prism for Syntax Highlighting -->
+    <script src="../lib/prism/prism.js"></script>
+    <script src="../lib/prism/prism-typescript.js"></script>
+    <script src="../lib/prism/prism-gherkin-min.js"></script>
+
+    <!-- Configuration & Utilities -->
+    <script type="module" src="../src/config/appConfig.js"></script>
+    <script type="module" src="../src/config/configUtils.js"></script>
+
+    <!-- API Clients -->
+    <script type="module" src="../src/scripts/api/groq-api.js"></script>
+    <script type="module" src="../src/scripts/api/openai-api.js"></script>
+    <script type="module" src="../src/scripts/api/testleaf-api.js"></script>
+
+    <!-- Prompts -->
+    <script type="module" src="../src/scripts/prompts.js"></script>
+
+    <!-- Main Chat Application -->
+    <script type="module" src="../src/scripts/chat.js"></script>
+
+    <!-- Initialization Scripts -->
+    <script type="module" src="../src/scripts/init-config.js"></script>
+    <script type="module" src="../src/scripts/init-colors.js"></script>
+
+    <!-- Electron IPC Event Handlers -->
+    <script>
+        // Window Controls
+        document.getElementById('minimizeBtn').addEventListener('click', () => {
+            window.electronAPI.window.minimize();
+        });
+
+        document.getElementById('maximizeBtn').addEventListener('click', () => {
+            window.electronAPI.window.maximize();
+        });
+
+        document.getElementById('closeBtn').addEventListener('click', () => {
+            window.electronAPI.window.close();
+        });
+
+        // Settings Button
+        document.getElementById('settingsBtn').addEventListener('click', () => {
+            window.electronAPI.window.openSettings();
+        });
+
+        // Clear Cache Button
+        document.getElementById('clearCacheBtn').addEventListener('click', async () => {
+            const result = await window.electronAPI.notification.show('Clear Cache', {
+                type: 'question',
+                buttons: ['Cancel', 'Clear'],
+                message: 'Are you sure you want to clear the cache?'
+            });
+            if (result === 1) {
+                await window.electronAPI.storage.clear('cache');
+                console.log('Cache cleared');
+            }
+        });
+
+        // Export Config Button
+        document.getElementById('exportBtn').addEventListener('click', async () => {
+            const config = await window.electronAPI.storage.getAll();
+            const dataStr = JSON.stringify(config, null, 2);
+            await window.electronAPI.files.save(dataStr, 'json', 'config');
+        });
+    </script>
+</body>
+</html>

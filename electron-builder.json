@@ -1,0 +1,57 @@
+{
+  "appId": "com.testleaf.scriptgenerator",
+  "productName": "Test Script Generator",
+  "directories": {
+    "buildResources": "assets",
+    "output": "dist"
+  },
+  "files": [
+    "src/**/*",
+    "public/**/*",
+    "node_modules/**/*",
+    "package.json",
+    "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme,*.pc,*.0,LICENSE,LICENSE.txt,license.txt,AUTHORS,CONTRIBUTORS,*.coffee,*.ts,*.md,.github}"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "certificateFile": null,
+    "certificatePassword": null,
+    "signingHashAlgorithms": [
+      "sha256"
+    ],
+    "sign": "./customSign.js"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "allowElevation": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Test Script Generator",
+    "installerIcon": "assets/images/installer-icon.ico",
+    "uninstallerIcon": "assets/images/uninstaller-icon.ico",
+    "installerHeaderIcon": "assets/images/installer-header.ico"
+  },
+  "portable": {
+    "artifactName": "${productName}-${version}.exe"
+  },
+  "publish": {
+    "provider": "github",
+    "owner": "testleaf",
+    "repo": "test-script-generator",
+    "releaseType": "release"
+  }
+}
